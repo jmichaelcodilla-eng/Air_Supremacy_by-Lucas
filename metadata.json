@@ -1,0 +1,8 @@
+{
+  "name": "Air Supremacy by Lucas",
+  "description": "High-frame-rate 2D vertical arcade shoot-'em-up inspired by Aero Fighters 2, featuring 6 procedural fighter jets, infinite 30-second stages, multi-turret bosses, JMC Designs telemetry, and complete Android Kotlin + GitHub Actions APK source.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

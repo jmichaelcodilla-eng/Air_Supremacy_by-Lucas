@@ -1,0 +1,2 @@
+-keep class com.jmcdesigns.airsupremacy.** { *; }
+-dontwarn kotlin.**
