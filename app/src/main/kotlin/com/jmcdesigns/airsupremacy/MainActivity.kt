@@ -4,7 +4,11 @@ import android.annotation.SuppressLint
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.View
+import android.view.ViewGroup
+import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -17,10 +21,21 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.webkit.WebViewAssetLoader
+import kotlin.system.exitProcess
 
 class MainActivity : AppCompatActivity() {
 
     private lateinit var webView: WebView
+    private var isShuttingDown = false
+
+    private inner class AndroidAppBridge {
+        @JavascriptInterface
+        fun exitApp() {
+            runOnUiThread {
+                shutdownAndExitApp()
+            }
+        }
+    }
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -57,6 +72,7 @@ class MainActivity : AppCompatActivity() {
                 cacheMode = WebSettings.LOAD_DEFAULT
             }
 
+            addJavascriptInterface(AndroidAppBridge(), "AndroidBridge")
             webChromeClient = WebChromeClient()
             webViewClient = object : WebViewClient() {
                 override fun shouldInterceptRequest(
@@ -103,10 +119,32 @@ class MainActivity : AppCompatActivity() {
                 if (webView.canGoBack()) {
                     webView.goBack()
                 } else {
-                    finish()
+                    shutdownAndExitApp()
                 }
             }
         })
+    }
+
+    private fun shutdownAndExitApp() {
+        if (isShuttingDown) return
+        isShuttingDown = true
+        if (::webView.isInitialized) {
+            try {
+                webView.stopLoading()
+                webView.onPause()
+                webView.pauseTimers()
+                webView.removeJavascriptInterface("AndroidBridge")
+                webView.loadUrl("about:blank")
+                (webView.parent as? ViewGroup)?.removeView(webView)
+                webView.destroy()
+            } catch (_: Exception) {
+            }
+        }
+        finishAffinity()
+        finishAndRemoveTask()
+        Handler(Looper.getMainLooper()).postDelayed({
+            exitProcess(0)
+        }, 120L)
     }
 
     private fun hideSystemBars() {
@@ -118,21 +156,33 @@ class MainActivity : AppCompatActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) hideSystemBars()
+        if (hasFocus && !isShuttingDown) hideSystemBars()
     }
 
     override fun onResume() {
         super.onResume()
-        webView.onResume()
+        if (!isShuttingDown && ::webView.isInitialized) {
+            webView.onResume()
+            webView.resumeTimers()
+        }
     }
 
     override fun onPause() {
-        webView.onPause()
+        if (!isShuttingDown && ::webView.isInitialized) {
+            webView.onPause()
+        }
         super.onPause()
     }
 
     override fun onDestroy() {
-        webView.destroy()
+        if (!isShuttingDown && ::webView.isInitialized) {
+            isShuttingDown = true
+            try {
+                (webView.parent as? ViewGroup)?.removeView(webView)
+                webView.destroy()
+            } catch (_: Exception) {
+            }
+        }
         super.onDestroy()
     }
 }

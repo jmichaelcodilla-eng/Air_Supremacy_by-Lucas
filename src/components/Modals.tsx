@@ -24,14 +24,14 @@ interface ModalShellProps {
 
 const ModalShell: React.FC<ModalShellProps> = ({ title, subtitle, onClose, children }) => (
   <div
-    className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4"
+    className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-2.5 sm:p-4"
     role="dialog"
     aria-modal="true"
   >
-    <div className="w-full max-w-2xl max-h-[88vh] flex flex-col rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0D1322] text-slate-900 dark:text-slate-100 shadow-2xl overflow-hidden">
-      <div className="flex items-start justify-between gap-4 px-6 py-4 border-b border-slate-200 dark:border-slate-800">
+    <div className="w-full max-w-2xl max-h-[92dvh] flex flex-col rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0D1322] text-slate-900 dark:text-slate-100 shadow-2xl overflow-hidden">
+      <div className="flex items-start justify-between gap-4 px-4 py-3 sm:px-6 sm:py-4 [@media(max-height:540px)]:py-2.5 border-b border-slate-200 dark:border-slate-800 shrink-0">
         <div>
-          <h2 className="font-display text-2xl font-bold tracking-wide text-slate-900 dark:text-white">
+          <h2 className="font-display text-xl sm:text-2xl font-bold tracking-wide text-slate-900 dark:text-white">
             {title}
           </h2>
           {subtitle && (
@@ -47,7 +47,7 @@ const ModalShell: React.FC<ModalShellProps> = ({ title, subtitle, onClose, child
           <X className="w-5 h-5" />
         </button>
       </div>
-      <div className="p-6 overflow-y-auto space-y-6">{children}</div>
+      <div className="p-4 sm:p-6 [@media(max-height:540px)]:p-3.5 overflow-y-auto overscroll-contain space-y-4 sm:space-y-6">{children}</div>
     </div>
   </div>
 );

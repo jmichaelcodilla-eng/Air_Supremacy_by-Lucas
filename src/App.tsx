@@ -60,6 +60,14 @@ type AppState =
   | 'SHUTDOWN';
 type ActiveModal = 'none' | 'streaks' | 'feedback' | 'donate' | 'squad' | 'notifications' | 'about';
 
+declare global {
+  interface Window {
+    AndroidBridge?: {
+      exitApp?: () => void;
+    };
+  }
+}
+
 const INITIAL_HUD: HudSnapshot = {
   score: 0,
   stage: 1,
@@ -106,6 +114,7 @@ export default function App() {
   const [emblemFailed, setEmblemFailed] = useState(false);
   const [modelsLoaded, setModelsLoaded] = useState(0);
   const [modelsTotal, setModelsTotal] = useState(23);
+  const [shutdownHint, setShutdownHint] = useState<string | null>(null);
 
   const canvasMountRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<AirSupremacy3DEngine | null>(null);
@@ -296,15 +305,34 @@ export default function App() {
     setAppState('TITLE_MENU');
   };
 
+  const exitNativeOrBrowser = useCallback(() => {
+    try {
+      if (typeof window.AndroidBridge?.exitApp === 'function') {
+        window.AndroidBridge.exitApp();
+        return;
+      }
+    } catch {
+      // Fall back to browser close below
+    }
+    try {
+      window.close();
+    } catch {
+      // Ignore browser restriction
+    }
+  }, []);
+
   const shutdownAppCompletely = () => {
     engineRef.current?.destroy();
     engineRef.current = null;
     soundRef.current?.shutdown();
     setActiveModal('none');
+    setShutdownHint(null);
     setAppState('SHUTDOWN');
+    exitNativeOrBrowser();
   };
 
   const wakeFromShutdown = () => {
+    setShutdownHint(null);
     soundRef.current = new SoundEngine();
     soundRef.current.setMuted(profile.muted);
     soundRef.current.setAmbient(profile.focusMode);
@@ -325,27 +353,45 @@ export default function App() {
 
   if (appState === 'SHUTDOWN') {
     return (
-      <main className="h-[100dvh] w-full flex items-center justify-center bg-slate-50 dark:bg-[#070B14] text-slate-900 dark:text-slate-100 p-6">
-        <div className="max-w-md w-full text-center space-y-5">
-          <div className="mx-auto w-14 h-14 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-center justify-center">
-            <Power className="w-6 h-6 text-slate-400" />
+      <main className="h-[100dvh] w-full overflow-y-auto flex items-center justify-center bg-slate-50 dark:bg-[#070B14] text-slate-900 dark:text-slate-100 p-4 sm:p-6">
+        <div className="my-auto max-w-md w-full text-center space-y-4 sm:space-y-5">
+          <div className="mx-auto w-12 h-12 sm:w-14 sm:h-14 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-center justify-center">
+            <Power className="w-6 h-6 text-rose-400" />
           </div>
           <div className="space-y-1.5">
-            <h1 className="font-display text-3xl font-bold tracking-wide">
+            <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-wide">
               Air Supremacy 3D Closed
             </h1>
-            <p className="text-sm text-slate-500 dark:text-slate-400">
+            <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
               3D WebGL renderer, PBR resources, Web Audio synthesizer, and squad channels have been completely released.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={wakeFromShutdown}
-            className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-lg bg-amber-500 text-slate-950 font-semibold text-sm hover:bg-amber-400 transition-colors"
-          >
-            <Play className="w-4 h-4" />
-            <span>Relaunch 3D Hangar</span>
-          </button>
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => {
+                exitNativeOrBrowser();
+                setShutdownHint(
+                  'All game systems are stopped. If your web browser prevents tabs from closing themselves, you can now safely close this tab.'
+                );
+              }}
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 rounded-lg border border-rose-500/50 bg-rose-950/80 text-rose-200 font-semibold text-sm hover:bg-rose-900/80 transition-colors"
+            >
+              <Power className="w-4 h-4" />
+              <span>Shutdown &amp; Exit App</span>
+            </button>
+            <button
+              type="button"
+              onClick={wakeFromShutdown}
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 rounded-lg bg-amber-500 text-slate-950 font-semibold text-sm hover:bg-amber-400 transition-colors"
+            >
+              <Play className="w-4 h-4" />
+              <span>Relaunch 3D Hangar</span>
+            </button>
+          </div>
+          {shutdownHint && (
+            <p className="text-xs text-slate-500 dark:text-slate-400">{shutdownHint}</p>
+          )}
         </div>
       </main>
     );
@@ -358,10 +404,10 @@ export default function App() {
 
       {/* 1. LOADING OVERLAY (Transparent Game Info + GLB Asset Stream Progress) */}
       {appState === 'LOADING' && (
-        <div className="absolute inset-0 z-40 flex items-center justify-center bg-[#070B14]/95 p-6">
-          <div className="max-w-lg w-full space-y-6">
-            <div className="flex items-center gap-4">
-              <div className="w-16 h-16 rounded-xl overflow-hidden border border-slate-800 bg-slate-900 shrink-0 flex items-center justify-center">
+        <div className="absolute inset-0 z-40 overflow-y-auto flex items-center justify-center bg-[#070B14]/95 p-4 sm:p-6">
+          <div className="my-auto max-w-lg w-full space-y-4 sm:space-y-6 [@media(max-height:540px)]:space-y-3">
+            <div className="flex items-center gap-3 sm:gap-4">
+              <div className="w-12 h-12 sm:w-16 sm:h-16 rounded-xl overflow-hidden border border-slate-800 bg-slate-900 shrink-0 flex items-center justify-center">
                 {!emblemFailed ? (
                   <img
                     src="/assets/aistudio/LucasAirplane_e6831bdd.jpg"
@@ -375,22 +421,22 @@ export default function App() {
                 )}
               </div>
               <div>
-                <h1 className="font-display text-3xl font-extrabold tracking-wide">
+                <h1 className="font-display text-2xl sm:text-3xl font-extrabold tracking-wide">
                   AIR SUPREMACY BY LUCAS · 3D
                 </h1>
                 <p className="text-xs text-slate-400 mt-0.5">
-                  JMC Designs · PBR Three.js Combat Engine · Mobile & Tablet HD/SD
+                  JMC Designs · PBR Three.js Combat Engine · Mobile &amp; Tablet HD/SD
                 </p>
               </div>
             </div>
 
-            <div className="p-5 rounded-xl border border-slate-800 bg-[#0D1322] space-y-3 text-sm">
-              <div className="font-semibold text-amber-400">Game Info & 3D Asset Pipeline</div>
-              <ul className="space-y-1.5 text-xs text-slate-300 leading-relaxed">
-                <li>3D Meshes: 23 Binary .GLB assets — F-22, F/A-18, Gunship, ERA Tank, USS Nimitz, Stealth Drones, 3D Flight Stick & Tactical Bomb Trigger</li>
-                <li>Rotating 3D Theaters: Ocean, Scorched Desert Dunes, Alpine Mountains, Animated Military Base & City Skyline</li>
-                <li>Adaptive Viewport: Scales automatically across Android phones & tablets in HD (SSAO + Bloom) or SD quality</li>
-                <li>Privacy & Battery: Zero external trackers · Offline storage · Full shutdown on Exit</li>
+            <div className="p-3.5 sm:p-5 rounded-xl border border-slate-800 bg-[#0D1322] space-y-2 sm:space-y-3 text-sm">
+              <div className="font-semibold text-amber-400">Game Info &amp; 3D Asset Pipeline</div>
+              <ul className="space-y-1 sm:space-y-1.5 text-xs text-slate-300 leading-relaxed">
+                <li>3D Meshes: 23 Binary .GLB assets — F-22, F/A-18, Gunship, ERA Tank, USS Nimitz, Stealth Drones, 3D Flight Stick &amp; Tactical Bomb Trigger</li>
+                <li>Rotating 3D Theaters: Ocean, Scorched Desert Dunes, Alpine Mountains, Animated Military Base &amp; City Skyline</li>
+                <li>Adaptive Viewport: Scales automatically across Android phones &amp; tablets in HD (SSAO + Bloom) or SD quality</li>
+                <li>Privacy &amp; Battery: Zero external trackers · Offline storage · Full shutdown on Exit</li>
               </ul>
             </div>
 
@@ -416,17 +462,17 @@ export default function App() {
         </div>
       )}
 
-      {/* 2. TITLE / HANGAR SHELL (Unobstructed 3D Live World Center + Collapsible Bottom Dock) */}
+      {/* 2. TITLE / HANGAR SHELL (Auto-fit & Scrollable in Phone Landscape, Unobstructed 3D World) */}
       {appState === 'TITLE_MENU' && (
-        <div className="pointer-events-none absolute inset-0 z-20 flex flex-col justify-between p-4 sm:p-6">
+        <div className="pointer-events-none absolute inset-0 z-20 flex flex-col justify-between gap-2 p-2.5 sm:p-4 lg:p-6 [@media(max-height:540px)]:p-2 [@media(max-height:540px)]:gap-1.5 overflow-hidden">
           {/* Top-Left Title & Top-Right Compact Utility Row */}
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div className="pointer-events-auto flex items-center gap-3 max-w-md">
+          <div className="flex flex-wrap items-center justify-between gap-2 shrink-0">
+            <div className="pointer-events-auto flex items-center gap-2.5 sm:gap-3 min-w-0">
               <button
                 type="button"
                 onClick={() => setActiveModal('about')}
                 aria-label="About Air Supremacy by Lucas"
-                className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl overflow-hidden border border-slate-700/90 bg-slate-950 shrink-0 shadow-lg hover:border-amber-400 transition-colors"
+                className="w-11 h-11 sm:w-14 sm:h-14 [@media(max-height:540px)]:w-9 [@media(max-height:540px)]:h-9 rounded-xl sm:rounded-2xl overflow-hidden border border-slate-700/90 bg-slate-950 shrink-0 shadow-lg hover:border-amber-400 transition-colors"
               >
                 <img
                   src="/assets/aistudio/LucasAirplane_e6831bdd.jpg"
@@ -435,8 +481,10 @@ export default function App() {
                 />
               </button>
               <div className="min-w-0">
-                <TitleLockupSvg />
-                <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-200 font-mono-num">
+                <div className="w-[185px] sm:w-[300px] lg:w-[360px] [@media(max-height:540px)]:w-[165px]">
+                  <TitleLockupSvg />
+                </div>
+                <div className="mt-0.5 flex flex-wrap items-center gap-1.5 sm:gap-2 text-[10px] sm:text-xs text-slate-200 font-mono-num">
                   <span>High {profile.highScore.toLocaleString()}</span>
                   <span aria-hidden="true">·</span>
                   <span>Streak {profile.dailyStreak}d</span>
@@ -446,19 +494,19 @@ export default function App() {
               </div>
             </div>
 
-            <div className="pointer-events-auto flex flex-wrap items-center justify-end gap-1.5">
+            <div className="pointer-events-auto flex flex-wrap items-center justify-end gap-1 sm:gap-1.5">
               <button
                 type="button"
                 onClick={() => setActiveModal('squad')}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-700/90 bg-[#0B1220]/90 text-xs font-medium hover:border-amber-500/70 transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-1 px-2 py-1.5 sm:px-2.5 sm:py-2 [@media(max-height:540px)]:px-2 [@media(max-height:540px)]:py-1 rounded-lg border border-slate-700/90 bg-[#0B1220]/90 text-[11px] sm:text-xs font-medium hover:border-amber-500/70 transition-colors whitespace-nowrap"
               >
                 <Users className="w-3.5 h-3.5 text-cyan-400" />
-                <span>3D Assets & Squad</span>
+                <span>3D Assets &amp; Squad</span>
               </button>
               <button
                 type="button"
                 onClick={() => setActiveModal('streaks')}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-700/90 bg-[#0B1220]/90 text-xs font-medium hover:border-amber-500/70 transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-1 px-2 py-1.5 sm:px-2.5 sm:py-2 [@media(max-height:540px)]:px-2 [@media(max-height:540px)]:py-1 rounded-lg border border-slate-700/90 bg-[#0B1220]/90 text-[11px] sm:text-xs font-medium hover:border-amber-500/70 transition-colors whitespace-nowrap"
               >
                 <Trophy className="w-3.5 h-3.5 text-amber-400" />
                 <span>Streaks</span>
@@ -466,7 +514,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setActiveModal('feedback')}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-700/90 bg-[#0B1220]/90 text-xs font-medium hover:border-amber-500/70 transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-1 px-2 py-1.5 sm:px-2.5 sm:py-2 [@media(max-height:540px)]:px-2 [@media(max-height:540px)]:py-1 rounded-lg border border-slate-700/90 bg-[#0B1220]/90 text-[11px] sm:text-xs font-medium hover:border-amber-500/70 transition-colors whitespace-nowrap"
               >
                 <Terminal className="w-3.5 h-3.5 text-emerald-400" />
                 <span>Logs</span>
@@ -474,7 +522,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setActiveModal('donate')}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-700/90 bg-[#0B1220]/90 text-xs font-medium hover:border-rose-500/70 transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-1 px-2 py-1.5 sm:px-2.5 sm:py-2 [@media(max-height:540px)]:px-2 [@media(max-height:540px)]:py-1 rounded-lg border border-slate-700/90 bg-[#0B1220]/90 text-[11px] sm:text-xs font-medium hover:border-rose-500/70 transition-colors whitespace-nowrap"
               >
                 <Heart className="w-3.5 h-3.5 text-rose-400" />
                 <span>GCash</span>
@@ -482,7 +530,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setActiveModal('about')}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-700/90 bg-[#0B1220]/90 text-xs font-medium hover:border-amber-500/70 transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-1 px-2 py-1.5 sm:px-2.5 sm:py-2 [@media(max-height:540px)]:px-2 [@media(max-height:540px)]:py-1 rounded-lg border border-slate-700/90 bg-[#0B1220]/90 text-[11px] sm:text-xs font-medium hover:border-amber-500/70 transition-colors whitespace-nowrap"
               >
                 <Info className="w-3.5 h-3.5 text-amber-400" />
                 <span>About</span>
@@ -490,31 +538,31 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setActiveModal('notifications')}
-                className="p-2 rounded-lg border border-slate-700/90 bg-[#0B1220]/90 hover:border-amber-500/70 transition-colors"
+                className="p-1.5 sm:p-2 [@media(max-height:540px)]:p-1.5 rounded-lg border border-slate-700/90 bg-[#0B1220]/90 hover:border-amber-500/70 transition-colors"
                 aria-label="Reminders"
               >
-                <Bell className="w-4 h-4" />
+                <Bell className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
               </button>
               <button
                 type="button"
                 onClick={() => updateProfile((p) => ({ ...p, darkMode: !p.darkMode }))}
-                className="p-2 rounded-lg border border-slate-700/90 bg-[#0B1220]/90 hover:border-amber-500/70 transition-colors"
+                className="p-1.5 sm:p-2 [@media(max-height:540px)]:p-1.5 rounded-lg border border-slate-700/90 bg-[#0B1220]/90 hover:border-amber-500/70 transition-colors"
                 aria-label="Toggle theme"
               >
-                {profile.darkMode ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4" />}
+                {profile.darkMode ? <Sun className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-400" /> : <Moon className="w-3.5 h-3.5 sm:w-4 sm:h-4" />}
               </button>
               <button
                 type="button"
                 onClick={() => updateProfile((p) => ({ ...p, muted: !p.muted }))}
-                className="p-2 rounded-lg border border-slate-700/90 bg-[#0B1220]/90 hover:border-amber-500/70 transition-colors"
+                className="p-1.5 sm:p-2 [@media(max-height:540px)]:p-1.5 rounded-lg border border-slate-700/90 bg-[#0B1220]/90 hover:border-amber-500/70 transition-colors"
                 aria-label="Toggle sound"
               >
-                {profile.muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4 text-amber-400" />}
+                {profile.muted ? <VolumeX className="w-3.5 h-3.5 sm:w-4 sm:h-4" /> : <Volume2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-400" />}
               </button>
               <button
                 type="button"
                 onClick={shutdownAppCompletely}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-rose-500/40 bg-rose-950/80 text-rose-300 text-xs font-semibold hover:bg-rose-900/80 transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-1 px-2 py-1.5 sm:px-2.5 sm:py-2 [@media(max-height:540px)]:px-2 [@media(max-height:540px)]:py-1 rounded-lg border border-rose-500/40 bg-rose-950/80 text-rose-300 text-[11px] sm:text-xs font-semibold hover:bg-rose-900/80 transition-colors whitespace-nowrap"
               >
                 <LogOut className="w-3.5 h-3.5" />
                 <span>Exit</span>
@@ -522,21 +570,21 @@ export default function App() {
             </div>
           </div>
 
-          {/* Collapsible Bottom Hangar Control Dock (Keeps Center 3D Scene Unobstructed) */}
-          <div className="pointer-events-auto mx-auto w-full max-w-[960px] flex flex-col items-center">
+          {/* Collapsible Scrollable Bottom Hangar Control Dock */}
+          <div className="pointer-events-auto mx-auto w-full max-w-[960px] min-h-0 flex-1 flex flex-col items-center justify-end">
             <button
               type="button"
               onClick={() => setDockCollapsed((v) => !v)}
-              className="mb-1.5 inline-flex items-center gap-1.5 px-3 py-1 rounded-t-lg border border-b-0 border-slate-700/90 bg-[#0B1220]/95 text-[11px] font-medium text-slate-300 hover:text-white transition-colors"
+              className="shrink-0 mb-1 inline-flex items-center gap-1.5 px-3 py-1 rounded-t-lg border border-b-0 border-slate-700/90 bg-[#0B1220]/95 text-[11px] font-medium text-slate-300 hover:text-white transition-colors"
             >
               {dockCollapsed ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
               <span>{dockCollapsed ? 'Show Flight Hangar (H)' : 'Hide Controls (H)'}</span>
             </button>
 
             {!dockCollapsed && (
-              <div className="w-full rounded-xl border border-slate-700/90 bg-[#0B1220]/92 p-4 shadow-2xl space-y-3.5">
-                {/* 6-Jet Horizontal Selector */}
-                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+              <div className="w-full max-h-full overflow-y-auto overscroll-contain touch-pan-y rounded-xl border border-slate-700/90 bg-[#0B1220]/92 p-3 sm:p-4 [@media(max-height:540px)]:p-2.5 shadow-2xl space-y-2.5 sm:space-y-3.5 [@media(max-height:540px)]:space-y-2">
+                {/* 6-Jet Selector (1 single compact row in landscape >= 640px) */}
+                <div className="grid grid-cols-2 sm:grid-cols-6 gap-1.5 sm:gap-2">
                   {FIGHTERS.map((jet) => {
                     const active = jet.id === selectedFighter.id;
                     return (
@@ -546,14 +594,14 @@ export default function App() {
                         onClick={() =>
                           updateProfile((p) => ({ ...p, selectedFighter: jet.id as FighterId }))
                         }
-                        className={`p-2.5 rounded-lg border text-left transition-colors ${
+                        className={`p-2 sm:p-2.5 [@media(max-height:540px)]:p-1.5 rounded-lg border text-left transition-colors ${
                           active
                             ? 'border-amber-500 bg-amber-500/12'
                             : 'border-slate-800 bg-slate-900/70 hover:border-slate-600'
                         }`}
                       >
-                        <div className="flex items-center justify-between gap-1.5">
-                          <JetIcon fighter={jet} className="w-7 h-7" />
+                        <div className="flex items-center justify-between gap-1">
+                          <JetIcon fighter={jet} className="w-6 h-6 sm:w-7 sm:h-7 [@media(max-height:540px)]:w-5 [@media(max-height:540px)]:h-5" />
                           <span
                             className="text-[10px] font-mono-num font-semibold"
                             style={{ color: jet.primaryColor }}
@@ -561,10 +609,10 @@ export default function App() {
                             {jet.callsign}
                           </span>
                         </div>
-                        <div className="font-display text-sm font-bold tracking-wide mt-1 truncate">
+                        <div className="font-display text-xs sm:text-sm font-bold tracking-wide mt-0.5 sm:mt-1 truncate">
                           {jet.name}
                         </div>
-                        <div className="text-[10px] text-slate-400 truncate">
+                        <div className="text-[10px] text-slate-400 truncate [@media(max-height:540px)]:hidden">
                           {jet.airframeModel}
                         </div>
                       </button>
@@ -572,9 +620,9 @@ export default function App() {
                   })}
                 </div>
 
-                {/* Settings Strip + Primary Launch CTA */}
-                <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pt-2 border-t border-slate-800">
-                  <div className="flex flex-wrap items-center gap-2">
+                {/* Settings Strip + Primary Mission CTA */}
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-3 pt-2 [@media(max-height:540px)]:pt-1.5 border-t border-slate-800">
+                  <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                     <button
                       type="button"
                       onClick={() =>
@@ -583,7 +631,7 @@ export default function App() {
                           qualityMode: p.qualityMode === 'HD' ? 'SD' : 'HD',
                         }))
                       }
-                      className={`px-3 py-2 rounded-lg border text-xs font-semibold transition-colors whitespace-nowrap ${
+                      className={`px-2.5 py-1.5 sm:px-3 sm:py-2 [@media(max-height:540px)]:px-2 [@media(max-height:540px)]:py-1 rounded-lg border text-[11px] sm:text-xs font-semibold transition-colors whitespace-nowrap ${
                         profile.qualityMode === 'HD'
                           ? 'border-cyan-500/60 bg-cyan-500/15 text-cyan-300'
                           : 'border-slate-700 bg-slate-900 text-slate-300'
@@ -600,7 +648,7 @@ export default function App() {
                           cameraView: p.cameraView === 'tactical' ? 'chase' : 'tactical',
                         }))
                       }
-                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-700 bg-slate-900 text-xs font-medium hover:border-slate-500 transition-colors whitespace-nowrap"
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 sm:px-3 sm:py-2 [@media(max-height:540px)]:px-2 [@media(max-height:540px)]:py-1 rounded-lg border border-slate-700 bg-slate-900 text-[11px] sm:text-xs font-medium hover:border-slate-500 transition-colors whitespace-nowrap"
                     >
                       <Video className="w-3.5 h-3.5 text-amber-400" />
                       <span>Cam: {profile.cameraView === 'tactical' ? 'Tactical' : 'Chase'}</span>
@@ -611,7 +659,7 @@ export default function App() {
                       onClick={() =>
                         updateProfile((p) => ({ ...p, infiniteLives: !p.infiniteLives }))
                       }
-                      className={`px-3 py-2 rounded-lg border text-xs font-medium transition-colors whitespace-nowrap ${
+                      className={`px-2.5 py-1.5 sm:px-3 sm:py-2 [@media(max-height:540px)]:px-2 [@media(max-height:540px)]:py-1 rounded-lg border text-[11px] sm:text-xs font-medium transition-colors whitespace-nowrap ${
                         profile.infiniteLives
                           ? 'border-amber-500 bg-amber-500/15 text-amber-300'
                           : 'border-slate-700 bg-slate-900 text-slate-300'
@@ -625,7 +673,7 @@ export default function App() {
                       onClick={() =>
                         updateProfile((p) => ({ ...p, virtualJoystick: !p.virtualJoystick }))
                       }
-                      className="px-3 py-2 rounded-lg border border-slate-700 bg-slate-900 text-xs font-medium hover:border-slate-500 transition-colors whitespace-nowrap"
+                      className="px-2.5 py-1.5 sm:px-3 sm:py-2 [@media(max-height:540px)]:px-2 [@media(max-height:540px)]:py-1 rounded-lg border border-slate-700 bg-slate-900 text-[11px] sm:text-xs font-medium hover:border-slate-500 transition-colors whitespace-nowrap"
                     >
                       Input: {profile.virtualJoystick ? 'Joystick' : '1:1 Drag'}
                     </button>
@@ -635,7 +683,7 @@ export default function App() {
                       onClick={() =>
                         updateProfile((p) => ({ ...p, focusMode: !p.focusMode }))
                       }
-                      className={`px-3 py-2 rounded-lg border text-xs font-medium transition-colors whitespace-nowrap ${
+                      className={`px-2.5 py-1.5 sm:px-3 sm:py-2 [@media(max-height:540px)]:px-2 [@media(max-height:540px)]:py-1 rounded-lg border text-[11px] sm:text-xs font-medium transition-colors whitespace-nowrap ${
                         profile.focusMode
                           ? 'border-emerald-500 bg-emerald-500/15 text-emerald-300'
                           : 'border-slate-700 bg-slate-900 text-slate-300'
@@ -645,23 +693,23 @@ export default function App() {
                     </button>
                   </div>
 
-                  <div className="flex items-center justify-between md:justify-end gap-3">
+                  <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
                     <span className="hidden xl:inline text-[11px] font-mono-num text-slate-400">
                       Drag / WASD Move · Auto-Fire · Space Bomb · Esc Pause
                     </span>
                     <button
                       type="button"
                       onClick={launchGame}
-                      className="inline-flex items-center justify-center gap-2.5 px-6 py-3 rounded-xl bg-amber-500 text-slate-950 font-display text-lg font-extrabold tracking-wider hover:bg-amber-400 active:scale-[0.99] transition-transform whitespace-nowrap"
+                      className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 sm:px-6 sm:py-3 [@media(max-height:540px)]:py-2 rounded-xl bg-amber-500 text-slate-950 font-display text-base sm:text-lg font-extrabold tracking-wider hover:bg-amber-400 active:scale-[0.99] transition-transform whitespace-nowrap"
                     >
                       <Play className="w-4 h-4 fill-current" />
-                      <span>LAUNCH SORTIE</span>
+                      <span>START MISSION</span>
                     </button>
                   </div>
                 </div>
 
                 {/* Ammunition Streak Visual Style Selector */}
-                <div className="pt-2 border-t border-slate-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div className="pt-2 [@media(max-height:540px)]:pt-1.5 border-t border-slate-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 sm:gap-2">
                   <span className="text-[11px] font-mono-num uppercase tracking-wider text-slate-400 whitespace-nowrap">
                     Ammo Streak Style
                   </span>
@@ -676,7 +724,7 @@ export default function App() {
                           onClick={() =>
                             updateProfile((p) => ({ ...p, ammoStyle: st.id as AmmoStyleId }))
                           }
-                          className={`inline-flex items-center gap-2 px-2.5 py-1.5 rounded-lg border text-[11px] font-medium transition-colors text-left ${
+                          className={`inline-flex items-center gap-2 px-2.5 py-1.5 [@media(max-height:540px)]:py-1 rounded-lg border text-[11px] font-medium transition-colors text-left ${
                             active
                               ? 'border-amber-500 bg-amber-500/15 text-amber-200'
                               : 'border-slate-800 bg-slate-900/70 text-slate-300 hover:border-slate-600'
@@ -704,46 +752,67 @@ export default function App() {
         </div>
       )}
 
-      {/* 3. ACTIVE 3D COMBAT HUD (Zero backdrop-filter, >= 85% unobstructed, clear bottom-left 3D joystick) */}
+      {/* 3. ACTIVE 3D COMBAT HUD (Boss Warning & Boss HP pinned at middle top-most portion so Master Enemy stays visible) */}
       {(appState === 'PLAYING' ||
         appState === 'PAUSED' ||
         appState === 'ZONE_VICTORY' ||
         appState === 'GAME_OVER') && (
-        <div className="pointer-events-none absolute inset-0 z-20 flex flex-col justify-between p-3.5 sm:p-5">
-          {/* Top Perimeter */}
-          <div className="space-y-2 max-w-4xl w-full mx-auto">
+        <div className="pointer-events-none absolute inset-0 z-20 flex flex-col justify-between p-2 sm:p-4">
+          {/* Top-Most Perimeter Row */}
+          <div className="w-full max-w-5xl mx-auto">
             <div className="flex items-start justify-between gap-2">
-              <div className="px-3 py-2 rounded-lg bg-[#070B14]/80 border border-slate-800/80">
-                <div className="font-mono-num text-xl font-bold leading-none tracking-tight">
+              <div className="shrink-0 px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-lg bg-[#070B14]/82 border border-slate-800/80">
+                <div className="font-mono-num text-base sm:text-xl font-bold leading-none tracking-tight">
                   {hud.score.toLocaleString()}
                 </div>
-                <div className="text-[11px] text-slate-300 mt-1 flex items-center gap-1.5">
-                  <span>Stage {hud.stage}</span>
+                <div className="text-[10px] sm:text-[11px] text-slate-300 mt-0.5 sm:mt-1 flex items-center gap-1 sm:gap-1.5">
+                  <span>S{hud.stage}</span>
                   <span aria-hidden="true">·</span>
-                  <span>{hud.tierLabel}</span>
-                  <span aria-hidden="true">·</span>
+                  <span className="hidden sm:inline">{hud.tierLabel}</span>
+                  <span className="hidden sm:inline" aria-hidden="true">·</span>
                   <span className="font-mono-num">
                     {hud.infiniteLives ? 'INF' : `${hud.lives}UP`}
                   </span>
                 </div>
               </div>
 
-              {!profile.focusMode && (
-                <div className="px-3.5 py-2 rounded-lg bg-[#070B14]/80 border border-slate-800/80 text-center">
-                  <div
-                    className={`font-mono-num text-2xl font-bold leading-none ${
-                      hud.bossName ? 'text-rose-400' : 'text-amber-400'
-                    }`}
-                  >
-                    {hud.bossName ? 'COMMAND' : `${hud.stageTimer.toFixed(1)}s`}
+              {/* Middle Top-Most Slot: Boss Warning Popup -> Boss HP Bar -> Normal Stage Timer */}
+              <div className="flex-1 min-w-0 max-w-[340px] mx-auto">
+                {hud.warningActive ? (
+                  <div className="px-2.5 py-1 sm:px-3.5 sm:py-1.5 rounded-lg bg-rose-950/92 border border-rose-500 text-center shadow-lg">
+                    <div className="font-display text-sm sm:text-lg font-extrabold tracking-wider text-rose-200 leading-tight truncate">
+                      WARNING! {(hud.upcomingBossName ?? 'SUPREME WARLORD').toUpperCase()}
+                    </div>
+                    <div className="text-[9px] sm:text-[10px] font-mono-num uppercase tracking-widest text-rose-300 leading-tight">
+                      Master Enemy Approaching
+                    </div>
                   </div>
-                  <div className="text-[10px] text-slate-300 mt-1 truncate max-w-[180px]">
-                    {hud.biomeName} · {hud.zoneProgress}/5
+                ) : hud.bossName ? (
+                  <div className="px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-lg bg-[#070B14]/88 border border-rose-500/60 space-y-1 shadow-lg">
+                    <div className="flex items-center justify-between gap-2 text-[10px] sm:text-[11px] font-semibold text-rose-300 leading-tight">
+                      <span className="truncate">{hud.bossName}</span>
+                      <span className="font-mono-num shrink-0">{Math.ceil(hud.bossHpRatio * 100)}%</span>
+                    </div>
+                    <div className="h-1.5 sm:h-2 w-full rounded-full bg-slate-900 overflow-hidden">
+                      <div
+                        className="h-full bg-rose-500 transition-[width] duration-75"
+                        style={{ width: `${hud.bossHpRatio * 100}%` }}
+                      />
+                    </div>
                   </div>
-                </div>
-              )}
+                ) : !profile.focusMode ? (
+                  <div className="px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-lg bg-[#070B14]/80 border border-slate-800/80 text-center">
+                    <div className="font-mono-num text-lg sm:text-2xl font-bold leading-none text-amber-400">
+                      {hud.stageTimer.toFixed(1)}s
+                    </div>
+                    <div className="text-[9px] sm:text-[10px] text-slate-300 mt-0.5 sm:mt-1 truncate">
+                      {hud.biomeName} · {hud.zoneProgress}/5
+                    </div>
+                  </div>
+                ) : null}
+              </div>
 
-              <div className="pointer-events-auto flex items-center gap-1.5">
+              <div className="pointer-events-auto shrink-0 flex items-center gap-1 sm:gap-1.5">
                 <button
                   type="button"
                   onClick={() =>
@@ -752,7 +821,7 @@ export default function App() {
                       qualityMode: p.qualityMode === 'HD' ? 'SD' : 'HD',
                     }))
                   }
-                  className="h-10 px-2.5 rounded-lg bg-[#070B14]/85 border border-slate-700/80 text-xs font-mono-num font-bold text-cyan-300 hover:bg-slate-800 transition-colors"
+                  className="h-8 sm:h-10 px-2 sm:px-2.5 rounded-lg bg-[#070B14]/85 border border-slate-700/80 text-[11px] sm:text-xs font-mono-num font-bold text-cyan-300 hover:bg-slate-800 transition-colors"
                   aria-label="Toggle HD or SD quality"
                 >
                   {profile.qualityMode}
@@ -765,21 +834,21 @@ export default function App() {
                       cameraView: p.cameraView === 'tactical' ? 'chase' : 'tactical',
                     }))
                   }
-                  className="w-10 h-10 rounded-lg bg-[#070B14]/85 border border-slate-700/80 flex items-center justify-center hover:bg-slate-800 transition-colors"
+                  className="w-8 h-8 sm:w-10 sm:h-10 rounded-lg bg-[#070B14]/85 border border-slate-700/80 flex items-center justify-center hover:bg-slate-800 transition-colors"
                   aria-label="Switch 3D camera angle"
                 >
-                  <Video className="w-4 h-4 text-amber-400" />
+                  <Video className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-400" />
                 </button>
                 <button
                   type="button"
                   onClick={() => updateProfile((p) => ({ ...p, muted: !p.muted }))}
-                  className="w-10 h-10 rounded-lg bg-[#070B14]/85 border border-slate-700/80 flex items-center justify-center hover:bg-slate-800 transition-colors"
+                  className="w-8 h-8 sm:w-10 sm:h-10 rounded-lg bg-[#070B14]/85 border border-slate-700/80 flex items-center justify-center hover:bg-slate-800 transition-colors"
                   aria-label={profile.muted ? 'Unmute audio' : 'Mute audio'}
                 >
                   {profile.muted ? (
-                    <VolumeX className="w-4 h-4 text-slate-300" />
+                    <VolumeX className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-slate-300" />
                   ) : (
-                    <Volume2 className="w-4 h-4 text-amber-400" />
+                    <Volume2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-400" />
                   )}
                 </button>
                 <button
@@ -788,41 +857,18 @@ export default function App() {
                     engineRef.current?.setPaused(true);
                     setAppState('PAUSED');
                   }}
-                  className="w-10 h-10 rounded-lg bg-[#070B14]/85 border border-slate-700/80 flex items-center justify-center hover:bg-slate-800 transition-colors"
+                  className="w-8 h-8 sm:w-10 sm:h-10 rounded-lg bg-[#070B14]/85 border border-slate-700/80 flex items-center justify-center hover:bg-slate-800 transition-colors"
                   aria-label="Pause game"
                 >
-                  <Pause className="w-4 h-4" />
+                  <Pause className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                 </button>
               </div>
             </div>
-
-            {hud.bossName && (
-              <div className="px-3 py-2 rounded-lg bg-[#070B14]/85 border border-rose-500/40 space-y-1">
-                <div className="flex items-center justify-between text-[11px] font-semibold text-rose-300">
-                  <span>{hud.bossName}</span>
-                  <span className="font-mono-num">{Math.ceil(hud.bossHpRatio * 100)}%</span>
-                </div>
-                <div className="h-2 w-full rounded-full bg-slate-900 overflow-hidden">
-                  <div
-                    className="h-full bg-rose-500 transition-[width] duration-75"
-                    style={{ width: `${hud.bossHpRatio * 100}%` }}
-                  />
-                </div>
-              </div>
-            )}
           </div>
-
-          {hud.warningActive && (
-            <div className="self-center px-5 py-3 rounded-lg bg-rose-950/90 border border-rose-500 text-center">
-              <div className="font-display text-2xl font-bold tracking-wider text-rose-300">
-                WARNING! {(hud.upcomingBossName ?? 'SUPREME WARLORD').toUpperCase()} APPROACHING
-              </div>
-            </div>
-          )}
 
           {/* Bottom Perimeter (Left & Right margins keep 3D Flight Stick & 3D Bomb Trigger 100% unobstructed) */}
           <div className="flex items-end justify-between gap-3 w-full">
-            <div className="ml-[142px] sm:ml-[180px] mr-[126px] sm:mr-[156px] px-3 py-2 rounded-lg bg-[#070B14]/82 border border-slate-800/80 text-[11px] font-mono-num text-slate-300 space-y-0.5">
+            <div className="ml-[142px] sm:ml-[180px] mr-[126px] sm:mr-[156px] px-2.5 py-1.5 sm:px-3 sm:py-2 [@media(max-height:540px)]:py-1 rounded-lg bg-[#070B14]/82 border border-slate-800/80 text-[10px] sm:text-[11px] font-mono-num text-slate-300 space-y-0.5">
               <div>
                 {hud.overdriveRemaining > 0
                   ? `MAX OVERDRIVE LV.${Math.min(9, hud.weaponLevel + 3)} (${hud.overdriveRemaining.toFixed(1)}s)`
@@ -855,12 +901,12 @@ export default function App() {
 
       {/* PAUSE MODAL */}
       {appState === 'PAUSED' && (
-        <div className="fixed inset-0 z-30 flex items-center justify-center bg-slate-950/80 p-6">
-          <div className="w-full max-w-xs rounded-xl border border-slate-800 bg-[#0D1322] p-6 space-y-4">
+        <div className="fixed inset-0 z-30 overflow-y-auto flex items-center justify-center bg-slate-950/80 p-4 sm:p-6">
+          <div className="my-auto w-full max-w-xs max-h-[92dvh] overflow-y-auto overscroll-contain rounded-xl border border-slate-800 bg-[#0D1322] p-4 sm:p-6 space-y-3.5 sm:space-y-4">
             <h2 className="font-display text-2xl font-bold tracking-wide text-center">
-              3D Sortie Paused
+              3D Mission Paused
             </h2>
-            <div className="space-y-2.5">
+            <div className="space-y-2">
               <button
                 type="button"
                 onClick={() => {
@@ -869,7 +915,7 @@ export default function App() {
                 }}
                 className="w-full py-2.5 rounded-lg bg-amber-500 text-slate-950 font-semibold text-sm hover:bg-amber-400 transition-colors"
               >
-                Resume Sortie
+                Resume Mission
               </button>
               <button
                 type="button"
@@ -911,7 +957,7 @@ export default function App() {
                 }
                 className="w-full py-2.5 rounded-lg border border-slate-700 text-sm font-medium hover:bg-slate-800 transition-colors"
               >
-                Focus Mode & Ambient: {profile.focusMode ? 'On' : 'Off'}
+                Focus Mode &amp; Ambient: {profile.focusMode ? 'On' : 'Off'}
               </button>
               <button
                 type="button"
@@ -925,7 +971,7 @@ export default function App() {
                 onClick={shutdownAppCompletely}
                 className="w-full py-2.5 rounded-lg border border-rose-500/40 text-rose-400 text-sm font-medium hover:bg-rose-950/50 transition-colors"
               >
-                Exit & Shutdown App
+                Exit &amp; Shutdown App
               </button>
             </div>
           </div>
@@ -934,8 +980,8 @@ export default function App() {
 
       {/* 5-WARLORD THEATER VICTORY BRIEFING MODAL */}
       {appState === 'ZONE_VICTORY' && zoneVictorySummary && (
-        <div className="fixed inset-0 z-30 flex items-center justify-center bg-slate-950/88 p-6">
-          <div className="w-full max-w-md rounded-xl border border-amber-500/40 bg-[#0D1322] p-6 space-y-5 shadow-2xl">
+        <div className="fixed inset-0 z-30 overflow-y-auto flex items-center justify-center bg-slate-950/88 p-4 sm:p-6">
+          <div className="my-auto w-full max-w-md max-h-[92dvh] overflow-y-auto overscroll-contain rounded-xl border border-amber-500/40 bg-[#0D1322] p-4 sm:p-6 space-y-4 sm:space-y-5 shadow-2xl">
             <div className="flex items-center gap-3">
               <div className="w-11 h-11 rounded-lg bg-amber-500/15 border border-amber-500/40 flex items-center justify-center shrink-0">
                 <Award className="w-6 h-6 text-amber-400" />
@@ -999,11 +1045,11 @@ export default function App() {
 
       {/* GAME OVER MODAL */}
       {appState === 'GAME_OVER' && runSummary && (
-        <div className="fixed inset-0 z-30 flex items-center justify-center bg-slate-950/85 p-6">
-          <div className="w-full max-w-sm rounded-xl border border-slate-800 bg-[#0D1322] p-6 space-y-5">
+        <div className="fixed inset-0 z-30 overflow-y-auto flex items-center justify-center bg-slate-950/85 p-4 sm:p-6">
+          <div className="my-auto w-full max-w-sm max-h-[92dvh] overflow-y-auto overscroll-contain rounded-xl border border-slate-800 bg-[#0D1322] p-4 sm:p-6 space-y-4 sm:space-y-5">
             <div className="text-center space-y-1">
               <h2 className="font-display text-3xl font-extrabold tracking-wide text-rose-400">
-                SORTIE ENDED
+                MISSION ENDED
               </h2>
               <p className="text-xs text-slate-400">
                 Reached Stage {runSummary.stage} · {runSummary.bosses} Supreme Warlord(s) Cleared

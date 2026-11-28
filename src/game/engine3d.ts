@@ -4849,6 +4849,9 @@ export class AirSupremacy3DEngine {
     this.composer?.dispose();
     this.envTex?.dispose();
     this.renderer.dispose();
+    this.renderer.forceContextLoss();
+    el.width = 0;
+    el.height = 0;
     if (el.parentElement === this.mountEl) {
       this.mountEl.removeChild(el);
     }
